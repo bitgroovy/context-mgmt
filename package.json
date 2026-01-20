@@ -1,0 +1,24 @@
+{
+  "name": "context-mgmt",
+  "version": "0.1.0",
+  "description": "Sales Agent and Context Inspector apps",
+  "main": "dist/electron/sales-agent-main.js",
+  "scripts": {
+    "build": "tsc",
+    "sales-agent": "tsc && electron dist/electron/sales-agent-main.js",
+    "inspector": "tsc && electron dist/electron/inspector-main.js"
+  },
+  "devDependencies": {
+    "@types/uuid": "^10.0.0",
+    "electron": "^33.0.0",
+    "electron-reload": "^2.0.0-alpha.1",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.31.0",
+    "dotenv": "^17.2.3",
+    "openai": "^6.16.0",
+    "uuid": "^13.0.0",
+    "vectra": "^0.12.3"
+  }
+}

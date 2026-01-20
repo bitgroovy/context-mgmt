@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:">
+  <title>HDFC Swiggy Card Sales Agent</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .header {
+      padding: 1rem;
+      text-align: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.2);
+    }
+
+    .header h1 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: #e94560;
+    }
+
+    .header .subtitle {
+      font-size: 0.8rem;
+      color: rgba(255, 255, 255, 0.6);
+      margin-top: 0.25rem;
+    }
+
+    /* Session controls */
+    .session-controls {
+      display: flex;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.75rem;
+      background: rgba(0, 0, 0, 0.1);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .session-btn {
+      padding: 0.5rem 1rem;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 0.5rem;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.7);
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+
+    .session-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+
+    .session-btn.active {
+      background: #e94560;
+      border-color: #e94560;
+      color: #fff;
+    }
+
+    .session-btn.loading {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .new-call-btn {
+      margin-left: 1rem;
+      background: rgba(233, 69, 96, 0.2);
+      border-color: #e94560;
+      color: #e94560;
+    }
+
+    /* Transcript container */
+    .transcript {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    /* Empty state */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.4);
+      text-align: center;
+      gap: 0.5rem;
+    }
+
+    .empty-state-icon {
+      font-size: 3rem;
+      opacity: 0.5;
+    }
+
+    .empty-state-text {
+      font-size: 0.9rem;
+    }
+
+    /* Message bubbles */
+    .message {
+      max-width: 80%;
+      padding: 0.75rem 1rem;
+      border-radius: 1rem;
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+
+    .message.agent {
+      align-self: flex-start;
+      background: rgba(233, 69, 96, 0.2);
+      border: 1px solid rgba(233, 69, 96, 0.3);
+      border-bottom-left-radius: 0.25rem;
+    }
+
+    .message.prospect {
+      align-self: flex-end;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-bottom-right-radius: 0.25rem;
+    }
+
+    .message-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.25rem;
+      opacity: 0.7;
+    }
+
+    .message.agent .message-label {
+      color: #e94560;
+    }
+
+    .message.prospect .message-label {
+      color: rgba(255, 255, 255, 0.6);
+      text-align: right;
+    }
+
+    .message-text {
+      word-wrap: break-word;
+    }
+
+    /* Voice bar */
+    .voice-bar {
+      padding: 0.75rem 1rem;
+      background: rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .voice-status {
+      flex: 1;
+      font-size: 0.85rem;
+      color: rgba(255, 255, 255, 0.6);
+      font-style: italic;
+    }
+
+    .voice-status.recording {
+      color: #ff6b6b;
+    }
+
+    .voice-status.processing {
+      color: #feca57;
+    }
+
+    .voice-status.error {
+      color: #ff6b6b;
+      font-style: normal;
+    }
+
+    .voice-status.ended {
+      color: #4ade80;
+      font-style: normal;
+      font-weight: 500;
+    }
+
+    .mic-button {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #e94560, #0f3460);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .mic-button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 20px rgba(233, 69, 96, 0.4);
+    }
+
+    .mic-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .mic-button.recording {
+      background: linear-gradient(135deg, #ff3333, #cc0000);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .mic-button svg {
+      width: 24px;
+      height: 24px;
+      fill: white;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 51, 51, 0.4); }
+      50% { transform: scale(1.1); box-shadow: 0 0 20px 10px rgba(255, 51, 51, 0.2); }
+    }
+
+    /* Metrics bar */
+    .metrics-bar {
+      padding: 0.75rem 1rem;
+      background: rgba(0, 0, 0, 0.3);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      justify-content: center;
+      gap: 2rem;
+      font-size: 0.75rem;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .metric {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .metric-value {
+      color: rgba(255, 255, 255, 0.8);
+      font-family: monospace;
+    }
+
+    /* Processing overlay on message */
+    .message.processing {
+      opacity: 0.7;
+    }
+
+    .message.processing::after {
+      content: '...';
+      animation: dots 1s steps(3, end) infinite;
+    }
+
+    @keyframes dots {
+      0%, 20% { content: '.'; }
+      40% { content: '..'; }
+      60%, 100% { content: '...'; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>HDFC Swiggy Card Sales Agent</h1>
+    <p class="subtitle">Voice-enabled conversational sales</p>
+  </header>
+
+  <div class="session-controls">
+    <button class="session-btn active" data-session="1">Session 1</button>
+    <button class="session-btn" data-session="2">Session 2</button>
+    <button class="session-btn" data-session="3">Session 3</button>
+    <button class="session-btn new-call-btn">New Call</button>
+  </div>
+
+  <main class="transcript" id="transcript">
+    <div class="empty-state" id="empty-state">
+      <div class="empty-state-icon">🎙️</div>
+      <div class="empty-state-text">Click the microphone to start the conversation</div>
+    </div>
+  </main>
+
+  <div class="voice-bar">
+    <div class="voice-status" id="voice-status">Ready to record</div>
+    <button class="mic-button" id="mic-btn" title="Hold to speak">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+      </svg>
+    </button>
+  </div>
+
+  <footer class="metrics-bar">
+    <div class="metric">
+      Tokens: <span class="metric-value" id="metric-tokens">-</span>
+    </div>
+    <div class="metric">
+      Latency: <span class="metric-value" id="metric-latency">-</span>
+    </div>
+    <div class="metric">
+      Facts: <span class="metric-value" id="metric-facts">-</span>
+    </div>
+  </footer>
+
+  <script>
+    // State
+    let currentProspectId = null;
+    let currentSession = 1;
+    let isRecording = false;
+    let isProcessing = false;
+    let callEnded = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let sessionInitialized = false;
+
+    // DOM elements
+    const transcriptContainer = document.getElementById('transcript');
+    const emptyState = document.getElementById('empty-state');
+    const voiceStatus = document.getElementById('voice-status');
+    const micButton = document.getElementById('mic-btn');
+    const sessionBtns = document.querySelectorAll('.session-btn[data-session]');
+    const newCallBtn = document.querySelector('.new-call-btn');
+
+    // Initialize session
+    async function initSession(sessionNumber) {
+      try {
+        setSessionLoading(true);
+
+        if (!currentProspectId) {
+          currentProspectId = await window.salesAgent.generateProspectId();
+        }
+
+        await window.salesAgent.initSession(currentProspectId, sessionNumber);
+        currentSession = sessionNumber;
+        sessionInitialized = true;
+
+        await loadTranscript();
+        updateVoiceUI('ready');
+      } catch (error) {
+        console.error('Failed to initialize session:', error);
+        showError('Failed to initialize session: ' + error.message);
+      } finally {
+        setSessionLoading(false);
+      }
+    }
+
+    // Set session button loading state
+    function setSessionLoading(loading) {
+      sessionBtns.forEach(btn => {
+        btn.classList.toggle('loading', loading);
+        btn.disabled = loading;
+      });
+      newCallBtn.disabled = loading;
+    }
+
+    // Load and display transcript
+    async function loadTranscript() {
+      try {
+        const transcript = await window.salesAgent.getTranscript(
+          currentProspectId,
+          currentSession
+        );
+        displayTranscript(transcript);
+      } catch (error) {
+        console.error('Failed to load transcript:', error);
+      }
+    }
+
+    // Display transcript in UI
+    function displayTranscript(turns) {
+      // Clear existing messages (keep empty state hidden if we have turns)
+      const messages = transcriptContainer.querySelectorAll('.message');
+      messages.forEach(msg => msg.remove());
+
+      if (!turns || turns.length === 0) {
+        emptyState.style.display = 'flex';
+        return;
+      }
+
+      emptyState.style.display = 'none';
+
+      for (const turn of turns) {
+        // Prospect message (skip [Call started] marker)
+        if (turn.prospect && turn.prospect.utterance && turn.prospect.utterance !== '[Call started]') {
+          appendMessageToDOM('prospect', turn.prospect.utterance);
+        }
+
+        // Agent message
+        if (turn.agent && turn.agent.response) {
+          appendMessageToDOM('agent', turn.agent.response);
+        }
+      }
+
+      // Auto-scroll to bottom
+      scrollToBottom();
+    }
+
+    // Create and append a message element
+    function appendMessageToDOM(role, text) {
+      const messageEl = document.createElement('div');
+      messageEl.className = `message ${role}`;
+
+      const labelEl = document.createElement('div');
+      labelEl.className = 'message-label';
+      labelEl.textContent = role === 'agent' ? '🤖 Agent' : '👤 Prospect';
+
+      const textEl = document.createElement('div');
+      textEl.className = 'message-text';
+      textEl.textContent = text;
+
+      messageEl.appendChild(labelEl);
+      messageEl.appendChild(textEl);
+      transcriptContainer.appendChild(messageEl);
+
+      return messageEl;
+    }
+
+    // Append message and scroll
+    function appendMessage(role, text) {
+      emptyState.style.display = 'none';
+      appendMessageToDOM(role, text);
+      scrollToBottom();
+    }
+
+    // Scroll to bottom of transcript
+    function scrollToBottom() {
+      transcriptContainer.scrollTop = transcriptContainer.scrollHeight;
+    }
+
+    // Update voice UI state
+    function updateVoiceUI(state) {
+      voiceStatus.classList.remove('recording', 'processing', 'error', 'ended');
+      micButton.classList.remove('recording');
+      micButton.disabled = false;
+
+      switch (state) {
+        case 'ready':
+          voiceStatus.textContent = 'Ready to record';
+          break;
+        case 'recording':
+          voiceStatus.textContent = 'Recording... Click to stop';
+          voiceStatus.classList.add('recording');
+          micButton.classList.add('recording');
+          break;
+        case 'processing':
+          voiceStatus.textContent = 'Processing...';
+          voiceStatus.classList.add('processing');
+          micButton.disabled = true;
+          break;
+        case 'playing':
+          voiceStatus.textContent = 'Playing response...';
+          micButton.disabled = true;
+          break;
+        case 'ended':
+          voiceStatus.textContent = 'Call ended - Click "New Call" to start another';
+          voiceStatus.classList.add('ended');
+          micButton.disabled = true;
+          break;
+        case 'error':
+          voiceStatus.classList.add('error');
+          break;
+      }
+    }
+
+    // Show error in voice status
+    function showError(message) {
+      voiceStatus.textContent = message;
+      updateVoiceUI('error');
+      setTimeout(() => updateVoiceUI('ready'), 3000);
+    }
+
+    // Start recording
+    async function startRecording() {
+      try {
+        // Initialize session if not done yet
+        if (!sessionInitialized) {
+          await initSession(currentSession);
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) {
+            audioChunks.push(e.data);
+          }
+        };
+
+        mediaRecorder.onstop = processRecording;
+
+        mediaRecorder.start();
+        isRecording = true;
+        updateVoiceUI('recording');
+      } catch (error) {
+        console.error('Failed to start recording:', error);
+        showError('Microphone access denied');
+      }
+    }
+
+    // Stop recording
+    function stopRecording() {
+      if (mediaRecorder && isRecording) {
+        mediaRecorder.stop();
+        mediaRecorder.stream.getTracks().forEach(t => t.stop());
+        isRecording = false;
+      }
+    }
+
+    // Process the recording
+    async function processRecording() {
+      if (audioChunks.length === 0) {
+        updateVoiceUI('ready');
+        return;
+      }
+
+      updateVoiceUI('processing');
+      isProcessing = true;
+
+      try {
+        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+        const arrayBuffer = await audioBlob.arrayBuffer();
+
+        const result = await window.salesAgent.processVoice(arrayBuffer);
+
+        if (result.success) {
+          // Add prospect message
+          if (result.transcript) {
+            appendMessage('prospect', result.transcript);
+          }
+
+          // Add agent response
+          if (result.response) {
+            appendMessage('agent', result.response);
+          }
+
+          // Update metrics
+          if (result.metrics) {
+            updateMetrics(result.metrics);
+          }
+
+          // Play TTS audio
+          if (result.audio) {
+            updateVoiceUI('playing');
+            await playAudio(result.audio);
+          }
+
+          // Check if call has ended
+          if (result.callEnded) {
+            callEnded = true;
+            updateVoiceUI('ended');
+          } else {
+            updateVoiceUI('ready');
+          }
+        } else {
+          showError(result.error || 'Processing failed');
+        }
+      } catch (error) {
+        console.error('Processing error:', error);
+        showError('Processing error: ' + error.message);
+      } finally {
+        isProcessing = false;
+      }
+    }
+
+    // Update metrics display
+    function updateMetrics(metrics) {
+      if (metrics.totalTokens !== undefined) {
+        document.getElementById('metric-tokens').textContent =
+          metrics.totalTokens.toLocaleString();
+      }
+      if (metrics.latencyMs !== undefined) {
+        document.getElementById('metric-latency').textContent =
+          `${metrics.latencyMs}ms`;
+      }
+      if (metrics.factsUsed !== undefined) {
+        document.getElementById('metric-facts').textContent =
+          metrics.factsUsed.toString();
+      }
+    }
+
+    // Play TTS audio
+    function playAudio(arrayBuffer) {
+      return new Promise((resolve) => {
+        try {
+          const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' });
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+
+          audio.play().catch(() => resolve());
+        } catch (error) {
+          console.error('Audio playback error:', error);
+          resolve();
+        }
+      });
+    }
+
+    // Session button click handler
+    sessionBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sessionNum = parseInt(btn.dataset.session, 10);
+
+        // Must have a prospect first (start with New Call)
+        if (!currentProspectId) {
+          showError('Click "New Call" to start first');
+          return;
+        }
+
+        // Update active state immediately
+        sessionBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        // Reset call state for new session
+        callEnded = false;
+
+        // Clear transcript for new session
+        const messages = transcriptContainer.querySelectorAll('.message');
+        messages.forEach(msg => msg.remove());
+        emptyState.style.display = 'flex';
+
+        // Reset metrics
+        document.getElementById('metric-tokens').textContent = '-';
+        document.getElementById('metric-latency').textContent = '-';
+        document.getElementById('metric-facts').textContent = '-';
+
+        // Disable buttons while starting session
+        setSessionLoading(true);
+        updateVoiceUI('processing');
+        voiceStatus.textContent = `Starting Session ${sessionNum}...`;
+
+        try {
+          // Continue with same prospect in new session
+          const result = await window.salesAgent.continueSession(currentProspectId, sessionNum);
+
+          if (result.success) {
+            currentSession = sessionNum;
+            sessionInitialized = true;
+
+            // Display agent's opening greeting
+            appendMessage('agent', result.greeting);
+
+            // Update metrics
+            if (result.metrics) {
+              updateMetrics(result.metrics);
+            }
+
+            // Play TTS audio
+            if (result.audio) {
+              updateVoiceUI('playing');
+              voiceStatus.textContent = 'Agent speaking...';
+              await playAudio(result.audio);
+            }
+
+            updateVoiceUI('ready');
+            voiceStatus.textContent = 'Your turn - click mic to respond';
+          } else {
+            showError(result.error || 'Failed to start session');
+          }
+        } catch (error) {
+          console.error('Continue session error:', error);
+          showError('Failed to start session: ' + error.message);
+        } finally {
+          setSessionLoading(false);
+        }
+      });
+    });
+
+    // New Call button handler - Agent speaks first
+    newCallBtn.addEventListener('click', async () => {
+      // Reset state
+      currentProspectId = null;
+      sessionInitialized = false;
+      callEnded = false;
+
+      // Clear transcript
+      const messages = transcriptContainer.querySelectorAll('.message');
+      messages.forEach(msg => msg.remove());
+      emptyState.style.display = 'flex';
+
+      // Reset metrics
+      document.getElementById('metric-tokens').textContent = '-';
+      document.getElementById('metric-latency').textContent = '-';
+      document.getElementById('metric-facts').textContent = '-';
+
+      // Switch to Session 1
+      sessionBtns.forEach(b => b.classList.remove('active'));
+      sessionBtns[0].classList.add('active');
+      currentSession = 1;
+
+      // Disable buttons while starting call
+      newCallBtn.disabled = true;
+      setSessionLoading(true);
+      updateVoiceUI('processing');
+      voiceStatus.textContent = 'Starting call...';
+
+      try {
+        // Start the call - agent generates opening greeting
+        const result = await window.salesAgent.startCall();
+
+        if (result.success) {
+          // Update state
+          currentProspectId = result.prospectId;
+          sessionInitialized = true;
+
+          // Display agent's opening greeting
+          appendMessage('agent', result.greeting);
+
+          // Update metrics
+          if (result.metrics) {
+            updateMetrics(result.metrics);
+          }
+
+          // Play TTS audio
+          if (result.audio) {
+            updateVoiceUI('playing');
+            voiceStatus.textContent = 'Agent speaking...';
+            await playAudio(result.audio);
+          }
+
+          updateVoiceUI('ready');
+          voiceStatus.textContent = 'Your turn - click mic to respond';
+        } else {
+          showError(result.error || 'Failed to start call');
+        }
+      } catch (error) {
+        console.error('Start call error:', error);
+        showError('Failed to start call: ' + error.message);
+      } finally {
+        newCallBtn.disabled = false;
+        setSessionLoading(false);
+      }
+    });
+
+    // Mic button click handler
+    micButton.addEventListener('click', () => {
+      if (isProcessing || callEnded) return;
+
+      if (isRecording) {
+        stopRecording();
+      } else {
+        startRecording();
+      }
+    });
+
+    // Keyboard shortcut: Space to toggle recording (when not typing)
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target === document.body && !callEnded) {
+        e.preventDefault();
+        micButton.click();
+      }
+    });
+  </script>
+</body>
+</html>

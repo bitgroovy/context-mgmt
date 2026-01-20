@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Context Inspector</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #eee;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: var(--sidebar-width, 280px) 1fr;
+    }
+
+    /* Timeline bar */
+    .timeline {
+      grid-column: 1 / -1;
+      padding: 16px 24px;
+      background: rgba(0,0,0,0.3);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .timeline-label {
+      font-size: 14px;
+      color: #888;
+      min-width: 60px;
+    }
+
+    .timeline-slider-container {
+      flex: 1;
+      position: relative;
+      height: 40px;
+      display: flex;
+      align-items: center;
+    }
+
+    .timeline-slider {
+      width: 100%;
+      height: 8px;
+      -webkit-appearance: none;
+      background: #333;
+      border-radius: 4px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .timeline-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      background: #e94560;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .timeline-slider:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .timeline-dots {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 40px;
+      pointer-events: none;
+    }
+
+    .timeline-dot {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      top: 50%;
+    }
+
+    .timeline-dot.created {
+      background: #4ade80;
+    }
+
+    .timeline-dot.deleted {
+      background: #f87171;
+    }
+
+    .timeline-time {
+      font-size: 14px;
+      color: #ccc;
+      min-width: 180px;
+      text-align: right;
+      font-family: monospace;
+    }
+
+    .clear-all-btn {
+      padding: 8px 16px;
+      background: #dc2626;
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-left: 16px;
+    }
+
+    .clear-all-btn:hover {
+      background: #b91c1c;
+    }
+
+    .clear-all-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* Confirmation modal */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    .modal-overlay.hidden {
+      display: none;
+    }
+
+    .modal {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 24px;
+      max-width: 400px;
+      width: 90%;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: #f87171;
+    }
+
+    .modal-message {
+      color: #94a3b8;
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .modal-buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .modal-btn {
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+    }
+
+    .modal-btn.cancel {
+      background: rgba(255,255,255,0.1);
+      color: #ccc;
+    }
+
+    .modal-btn.cancel:hover {
+      background: rgba(255,255,255,0.2);
+    }
+
+    .modal-btn.danger {
+      background: #dc2626;
+      color: white;
+    }
+
+    .modal-btn.danger:hover {
+      background: #b91c1c;
+    }
+
+    /* Sidebar container with resizer */
+    .sidebar-container {
+      position: relative;
+      display: flex;
+      background: rgba(0,0,0,0.2);
+      border-right: 1px solid rgba(255,255,255,0.1);
+    }
+
+    /* Left sidebar */
+    .sidebar {
+      flex: 1;
+      padding: 16px 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    /* Resize handle */
+    .sidebar-resizer {
+      width: 6px;
+      cursor: ew-resize;
+      background: transparent;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+
+    .sidebar-resizer:hover,
+    .sidebar-resizer.active {
+      background: rgba(233, 69, 96, 0.5);
+    }
+
+    .sidebar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 20px 12px;
+    }
+
+    .sidebar-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #888;
+    }
+
+    .collapse-all-btn {
+      font-size: 10px;
+      padding: 4px 8px;
+      background: rgba(255,255,255,0.1);
+      border: none;
+      border-radius: 4px;
+      color: #888;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .collapse-all-btn:hover {
+      background: rgba(255,255,255,0.2);
+      color: #ccc;
+    }
+
+    /* Layer group */
+    .layer-group {
+      margin-bottom: 8px;
+    }
+
+    .layer-group-header {
+      display: flex;
+      align-items: center;
+      padding: 8px 20px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.2s;
+    }
+
+    .layer-group-header:hover {
+      background: rgba(255,255,255,0.05);
+    }
+
+    .layer-group-toggle {
+      width: 16px;
+      height: 16px;
+      margin-right: 8px;
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s;
+    }
+
+    .layer-group.collapsed .layer-group-toggle {
+      transform: rotate(-90deg);
+    }
+
+    .layer-group-title {
+      font-weight: 600;
+      font-size: 13px;
+      flex: 1;
+    }
+
+    .layer-group-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-left: 8px;
+    }
+
+    .layer-group-badge.L0 { background: rgba(59, 130, 246, 0.3); color: #60a5fa; }
+    .layer-group-badge.L2 { background: rgba(139, 92, 246, 0.3); color: #a78bfa; }
+    .layer-group-badge.L3 { background: rgba(16, 185, 129, 0.3); color: #34d399; }
+    .layer-group-badge.L4 { background: rgba(245, 158, 11, 0.3); color: #fbbf24; }
+
+    .layer-group-items {
+      overflow: hidden;
+      transition: max-height 0.3s ease-out;
+    }
+
+    .layer-group.collapsed .layer-group-items {
+      max-height: 0 !important;
+    }
+
+    /* Session sub-group (for L2) */
+    .session-subgroup {
+      margin: 4px 0;
+    }
+
+    .session-subgroup-header {
+      display: flex;
+      align-items: center;
+      padding: 6px 20px 6px 32px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      color: #a78bfa;
+      transition: background 0.2s;
+    }
+
+    .session-subgroup-header:hover {
+      background: rgba(255,255,255,0.03);
+    }
+
+    .session-subgroup-toggle {
+      width: 14px;
+      height: 14px;
+      margin-right: 6px;
+      font-size: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s;
+    }
+
+    .session-subgroup.collapsed .session-subgroup-toggle {
+      transform: rotate(-90deg);
+    }
+
+    .session-subgroup-title {
+      flex: 1;
+      font-weight: 500;
+    }
+
+    .session-subgroup-items {
+      overflow: hidden;
+      transition: max-height 0.2s ease-out;
+    }
+
+    .session-subgroup.collapsed .session-subgroup-items {
+      max-height: 0 !important;
+    }
+
+    .session-subgroup .layer-item {
+      padding-left: 56px;
+    }
+
+    .layer-item {
+      padding: 10px 20px 10px 44px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .layer-item:hover {
+      background: rgba(255,255,255,0.05);
+    }
+
+    .layer-item.active {
+      background: rgba(233, 69, 96, 0.2);
+      border-left-color: #e94560;
+    }
+
+    .layer-name {
+      font-weight: 500;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .layer-count {
+      font-size: 11px;
+      color: #888;
+      margin-top: 2px;
+    }
+
+    .layer-type {
+      display: inline-block;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      margin-right: 6px;
+    }
+
+    .layer-type.L0 { background: #3b82f6; }
+    .layer-type.L2 { background: #8b5cf6; }
+    .layer-type.L3 { background: #10b981; }
+    .layer-type.L4 { background: #f59e0b; }
+
+    /* Main content */
+    .main {
+      padding: 24px;
+      overflow-y: auto;
+    }
+
+    .main-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 16px;
+      gap: 16px;
+    }
+
+    .main-title {
+      font-size: 18px;
+      font-weight: 500;
+      word-break: break-word;
+      flex: 1;
+    }
+
+    .show-deleted-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: #888;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .show-deleted-toggle input {
+      cursor: pointer;
+    }
+
+    .facts-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .facts-table th {
+      text-align: left;
+      padding: 12px 16px;
+      background: rgba(0,0,0,0.3);
+      font-weight: 500;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #888;
+      position: sticky;
+      top: 0;
+    }
+
+    .facts-table td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      vertical-align: top;
+    }
+
+    .facts-table tr:nth-child(even) td {
+      background: rgba(255,255,255,0.02);
+    }
+
+    .facts-table tr:nth-child(odd) td {
+      background: rgba(255,255,255,0.05);
+    }
+
+    .facts-table tr.deleted td {
+      opacity: 0.5;
+    }
+
+    .facts-table tr.deleted .fact-content {
+      text-decoration: line-through;
+    }
+
+    .facts-table tr.latest-checkpoint td {
+      background: rgba(251, 191, 36, 0.15) !important;
+      border-left: 3px solid #fbbf24;
+    }
+
+    .facts-table tr.latest-checkpoint td:first-child {
+      padding-left: 13px;
+    }
+
+    .latest-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 10px;
+      background: rgba(251, 191, 36, 0.3);
+      color: #fbbf24;
+      margin-left: 8px;
+    }
+
+    .fact-content {
+      line-height: 1.5;
+    }
+
+    .fact-meta {
+      font-size: 12px;
+      color: #888;
+      font-family: monospace;
+    }
+
+    .fact-confidence {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .fact-confidence.high { background: rgba(16, 185, 129, 0.3); color: #4ade80; }
+    .fact-confidence.medium { background: rgba(245, 158, 11, 0.3); color: #fbbf24; }
+    .fact-confidence.low { background: rgba(239, 68, 68, 0.3); color: #f87171; }
+
+    .deleted-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 10px;
+      background: rgba(239, 68, 68, 0.3);
+      color: #f87171;
+      margin-left: 8px;
+    }
+
+    /* Transcript view (for L4) */
+    .transcript-view {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .transcript-turn {
+      background: rgba(255,255,255,0.03);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .transcript-turn:nth-child(even) {
+      background: rgba(255,255,255,0.05);
+    }
+
+    .transcript-user, .transcript-assistant {
+      margin-bottom: 12px;
+    }
+
+    .transcript-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .transcript-user .transcript-label { color: #3b82f6; }
+    .transcript-assistant .transcript-label { color: #10b981; }
+
+    .transcript-text {
+      line-height: 1.5;
+    }
+
+    .transcript-action {
+      font-size: 12px;
+      color: #888;
+      margin-top: 8px;
+      padding: 8px;
+      background: rgba(0,0,0,0.2);
+      border-radius: 4px;
+      font-family: monospace;
+    }
+
+    /* Empty state */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 300px;
+      color: #666;
+    }
+
+    .empty-state-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+    }
+
+    /* Footer */
+    .footer {
+      grid-column: 1 / -1;
+      padding: 12px 24px;
+      background: rgba(0,0,0,0.3);
+      font-size: 12px;
+      color: #888;
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .footer-stats {
+      display: flex;
+      gap: 24px;
+    }
+
+    .footer-stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .footer-stat-label {
+      color: #666;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .legend-dot.created { background: #4ade80; }
+    .legend-dot.deleted { background: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="timeline">
+    <span class="timeline-label">Timeline:</span>
+    <div class="timeline-slider-container">
+      <input type="range" class="timeline-slider" id="timelineSlider" min="0" max="100" value="100" disabled>
+      <div class="timeline-dots" id="timelineDots"></div>
+    </div>
+    <span class="timeline-time" id="timelineTime">Select a layer</span>
+    <button class="clear-all-btn" onclick="showClearAllModal()">Clear All</button>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-overlay hidden" id="clearAllModal">
+    <div class="modal">
+      <div class="modal-title">Clear All Memory?</div>
+      <div class="modal-message">
+        This will permanently delete all facts from all memory layers (L0, L2, L3) and all transcripts (L4).
+        <br><br>
+        <strong>This action cannot be undone.</strong>
+      </div>
+      <div class="modal-buttons">
+        <button class="modal-btn cancel" onclick="hideClearAllModal()">Cancel</button>
+        <button class="modal-btn danger" onclick="confirmClearAll()">Delete Everything</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-container">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-title">Memory Layers</div>
+        <button class="collapse-all-btn" onclick="collapseAll()">Collapse All</button>
+      </div>
+      <div id="sidebar"></div>
+    </div>
+    <div class="sidebar-resizer" id="sidebarResizer"></div>
+  </div>
+
+  <div class="main">
+    <div class="main-header">
+      <div class="main-title" id="mainTitle">Select a layer to view</div>
+      <label class="show-deleted-toggle" id="showDeletedToggle" style="display: none;">
+        <input type="checkbox" id="showDeleted">
+        Show deleted facts
+      </label>
+    </div>
+    <div id="content">
+      <div class="empty-state">
+        <div class="empty-state-icon">&#128269;</div>
+        <div>Select a memory layer from the sidebar to view its contents</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-stats">
+      <div class="footer-stat">
+        <span class="footer-stat-label">Facts:</span>
+        <span id="footerFactCount">-</span>
+      </div>
+      <div class="footer-stat">
+        <span class="footer-stat-label">Avg Confidence:</span>
+        <span id="footerAvgConfidence">-</span>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="legend-item">
+        <div class="legend-dot created"></div>
+        <span>Created</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot deleted"></div>
+        <span>Deleted</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // State
+    let layers = [];
+    let selectedLayer = null;
+    let selectedLayerInfo = null;
+    let timelineEvents = [];
+    let currentTimestamp = Date.now();
+    let showDeleted = false;
+    let collapsedGroups = new Set();
+    let collapsedSessions = new Set();
+
+    // DOM refs
+    const sidebar = document.getElementById('sidebar');
+    const content = document.getElementById('content');
+    const mainTitle = document.getElementById('mainTitle');
+    const timelineSlider = document.getElementById('timelineSlider');
+    const timelineDots = document.getElementById('timelineDots');
+    const timelineTime = document.getElementById('timelineTime');
+    const footerFactCount = document.getElementById('footerFactCount');
+    const footerAvgConfidence = document.getElementById('footerAvgConfidence');
+    const showDeletedToggle = document.getElementById('showDeletedToggle');
+    const showDeletedCheckbox = document.getElementById('showDeleted');
+    const sidebarResizer = document.getElementById('sidebarResizer');
+
+    // Sidebar resize functionality
+    let isResizing = false;
+    let startX = 0;
+    let startWidth = 0;
+
+    sidebarResizer.addEventListener('mousedown', (e) => {
+      isResizing = true;
+      startX = e.clientX;
+      startWidth = parseInt(getComputedStyle(document.body).getPropertyValue('--sidebar-width') || '280');
+      sidebarResizer.classList.add('active');
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isResizing) return;
+      const diff = e.clientX - startX;
+      const newWidth = Math.max(200, Math.min(500, startWidth + diff));
+      document.body.style.setProperty('--sidebar-width', `${newWidth}px`);
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isResizing) {
+        isResizing = false;
+        sidebarResizer.classList.remove('active');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      }
+    });
+
+    // Initialize
+    async function init() {
+      layers = await window.inspector.getLayers();
+      renderLayers();
+
+      // Select first L0 layer by default if available, otherwise first available
+      const defaultLayer = layers.find(l => l.id.startsWith('L0')) ||
+                          layers.find(l => l.id.startsWith('L2')) ||
+                          layers.find(l => l.id.startsWith('L3')) ||
+                          layers[0];
+      if (defaultLayer) {
+        selectLayer(defaultLayer.id);
+      }
+    }
+
+    // Layer group definitions (L0 at top, L4 at bottom)
+    const LAYER_GROUPS = [
+      { prefix: 'L0', name: 'L0 - Session History', description: 'Current conversation context' },
+      { prefix: 'L2', name: 'L2 - Session Facts', description: 'Session-scoped user & app facts' },
+      { prefix: 'L3', name: 'L3 - Permanent Facts', description: 'Long-term user & app knowledge' },
+      { prefix: 'L4', name: 'L4 - Transcripts', description: 'Raw conversation archives' }
+    ];
+
+    // Toggle group collapse
+    function toggleGroup(prefix) {
+      if (collapsedGroups.has(prefix)) {
+        collapsedGroups.delete(prefix);
+      } else {
+        collapsedGroups.add(prefix);
+      }
+      renderLayers();
+    }
+
+    // Toggle session sub-group collapse
+    function toggleSession(sessionKey) {
+      if (collapsedSessions.has(sessionKey)) {
+        collapsedSessions.delete(sessionKey);
+      } else {
+        collapsedSessions.add(sessionKey);
+      }
+      renderLayers();
+    }
+
+    // Collapse all groups and sessions
+    function collapseAll() {
+      // Collapse all layer groups
+      for (const group of LAYER_GROUPS) {
+        collapsedGroups.add(group.prefix);
+      }
+      // Collapse all session sub-groups
+      for (const layer of layers) {
+        const sessionTs = getSessionTimestamp(layer.id);
+        if (sessionTs) {
+          collapsedSessions.add(sessionTs);
+        }
+      }
+      renderLayers();
+    }
+
+    // Clear All Modal functions
+    const clearAllModal = document.getElementById('clearAllModal');
+
+    function showClearAllModal() {
+      clearAllModal.classList.remove('hidden');
+    }
+
+    function hideClearAllModal() {
+      clearAllModal.classList.add('hidden');
+    }
+
+    async function confirmClearAll() {
+      hideClearAllModal();
+
+      try {
+        const result = await window.inspector.clearAll();
+        if (result.success) {
+          // Refresh the UI
+          layers = await window.inspector.getLayers();
+          selectedLayer = null;
+          selectedLayerInfo = null;
+          renderLayers();
+
+          // Reset main content
+          mainTitle.textContent = 'Select a layer to view';
+          content.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-state-icon">&#128269;</div>
+              <div>All memory has been cleared</div>
+            </div>
+          `;
+          footerFactCount.textContent = '-';
+          footerAvgConfidence.textContent = '-';
+          timelineSlider.disabled = true;
+          timelineDots.innerHTML = '';
+          timelineTime.textContent = 'Select a layer';
+        } else {
+          alert('Failed to clear memory: ' + (result.error || 'Unknown error'));
+        }
+      } catch (error) {
+        alert('Error clearing memory: ' + error.message);
+      }
+    }
+
+    // Close modal on overlay click
+    clearAllModal.addEventListener('click', (e) => {
+      if (e.target === clearAllModal) {
+        hideClearAllModal();
+      }
+    });
+
+    // Close modal on Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !clearAllModal.classList.contains('hidden')) {
+        hideClearAllModal();
+      }
+    });
+
+    // Extract session timestamp from layer ID
+    function getSessionTimestamp(layerId) {
+      const match = layerId.match(/(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})$/);
+      return match ? match[1] : null;
+    }
+
+    // Format session timestamp for display
+    function formatSessionTimestamp(timestamp) {
+      if (!timestamp) return '';
+      const match = timestamp.match(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})$/);
+      if (!match) return timestamp;
+      const [, year, month, day, hour, minute, second] = match;
+      const date = new Date(
+        parseInt(year),
+        parseInt(month) - 1,
+        parseInt(day),
+        parseInt(hour),
+        parseInt(minute),
+        parseInt(second)
+      );
+      return date.toLocaleString();
+    }
+
+    // Render layer list with groups
+    function renderLayers() {
+      let html = '';
+
+      for (const group of LAYER_GROUPS) {
+        const groupLayers = layers.filter(l => l.id.startsWith(group.prefix));
+        if (groupLayers.length === 0) continue;
+
+        const isCollapsed = collapsedGroups.has(group.prefix);
+
+        // Special handling for L2 - group by session
+        if (group.prefix === 'L2') {
+          // Group L2 layers by session timestamp
+          const sessionGroups = new Map();
+          for (const layer of groupLayers) {
+            const sessionTs = getSessionTimestamp(layer.id);
+            if (!sessionGroups.has(sessionTs)) {
+              sessionGroups.set(sessionTs, []);
+            }
+            sessionGroups.get(sessionTs).push(layer);
+          }
+
+          // Sort sessions by timestamp descending (newest first)
+          const sortedSessions = Array.from(sessionGroups.keys()).sort((a, b) => b.localeCompare(a));
+
+          // Calculate height: each session header + its items
+          const itemsHeight = sortedSessions.length * 32 + groupLayers.length * 44;
+
+          html += `
+            <div class="layer-group ${isCollapsed ? 'collapsed' : ''}">
+              <div class="layer-group-header" onclick="toggleGroup('${group.prefix}')">
+                <span class="layer-group-toggle">&#9660;</span>
+                <span class="layer-group-title">${group.name}</span>
+                <span class="layer-group-badge ${group.prefix}">${sortedSessions.length} sessions</span>
+              </div>
+              <div class="layer-group-items" style="max-height: ${itemsHeight}px;">
+                ${sortedSessions.map(sessionTs => {
+                  const sessionLayers = sessionGroups.get(sessionTs);
+                  const isSessionCollapsed = collapsedSessions.has(sessionTs);
+                  const sessionItemsHeight = sessionLayers.length * 44;
+                  return `
+                    <div class="session-subgroup ${isSessionCollapsed ? 'collapsed' : ''}">
+                      <div class="session-subgroup-header" onclick="toggleSession('${sessionTs}')">
+                        <span class="session-subgroup-toggle">&#9660;</span>
+                        <span class="session-subgroup-title">${formatSessionTimestamp(sessionTs)}</span>
+                      </div>
+                      <div class="session-subgroup-items" style="max-height: ${sessionItemsHeight}px;">
+                        ${sessionLayers.map(layer => `
+                          <div class="layer-item ${layer.id === selectedLayer ? 'active' : ''}"
+                               onclick="selectLayer('${layer.id}')">
+                            <div class="layer-name">${layer.id.includes('_user_') ? 'User Facts' : 'App Facts'}</div>
+                            <div class="layer-count" id="count-${layer.id}">Loading...</div>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        } else {
+          // Standard rendering for other groups
+          const itemsHeight = groupLayers.length * 52;
+
+          html += `
+            <div class="layer-group ${isCollapsed ? 'collapsed' : ''}">
+              <div class="layer-group-header" onclick="toggleGroup('${group.prefix}')">
+                <span class="layer-group-toggle">&#9660;</span>
+                <span class="layer-group-title">${group.name}</span>
+                <span class="layer-group-badge ${group.prefix}">${groupLayers.length}</span>
+              </div>
+              <div class="layer-group-items" style="max-height: ${itemsHeight}px;">
+                ${groupLayers.map(layer => `
+                  <div class="layer-item ${layer.id === selectedLayer ? 'active' : ''}"
+                       onclick="selectLayer('${layer.id}')">
+                    <div class="layer-name">${getLayerDisplayName(layer)}</div>
+                    <div class="layer-count" id="count-${layer.id}">Loading...</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      sidebar.innerHTML = html;
+
+      // Load counts for all layers
+      loadLayerCounts();
+    }
+
+    // Get display name for a layer
+    function getLayerDisplayName(layer) {
+      // Extract meaningful name from layer
+      const name = layer.name || layer.id;
+      // Remove layer prefix and clean up
+      return name
+        .replace(/^L[0-4]\s*/, '')
+        .replace(/^(User Model|App Model)/, '$1')
+        .replace(/\s*\([^)]+\.\.\.\)/, match => match) // Keep session IDs
+        || layer.id;
+    }
+
+    // Load fact counts for all layers
+    async function loadLayerCounts() {
+      for (const layer of layers) {
+        const countEl = document.getElementById(`count-${layer.id}`);
+        if (!countEl) continue;
+
+        if (layer.type === 'json' || layer.id.startsWith('L4')) {
+          const transcript = await window.inspector.getTranscript(layer.id.replace('L4_', ''));
+          countEl.textContent = `${transcript.length} turns`;
+        } else {
+          const stats = await window.inspector.getLayerStats(layer.id);
+          if (stats) {
+            countEl.textContent = `${stats.factCount} facts`;
+          } else {
+            countEl.textContent = 'No data';
+          }
+        }
+      }
+    }
+
+    // Select a layer
+    async function selectLayer(layerId) {
+      selectedLayer = layerId;
+      selectedLayerInfo = layers.find(l => l.id === layerId);
+      mainTitle.textContent = selectedLayerInfo?.name || layerId;
+
+      // Update sidebar active state
+      document.querySelectorAll('.layer-item').forEach(el => {
+        el.classList.remove('active');
+        if (el.getAttribute('onclick')?.includes(layerId)) {
+          el.classList.add('active');
+        }
+      });
+
+      // Check if this is a transcript (L4) or facts layer
+      if (layerId.startsWith('L4')) {
+        showDeletedToggle.style.display = 'none';
+        timelineSlider.disabled = true;
+        timelineDots.innerHTML = '';
+        timelineTime.textContent = 'N/A for transcripts';
+        await loadTranscript();
+      } else {
+        showDeletedToggle.style.display = 'flex';
+        // Load timeline events
+        timelineEvents = await window.inspector.getTimelineEvents(layerId);
+        renderTimeline();
+        await loadFacts();
+      }
+    }
+
+    // Render timeline dots
+    function renderTimeline() {
+      if (timelineEvents.length === 0) {
+        timelineDots.innerHTML = '';
+        timelineSlider.disabled = true;
+        timelineTime.textContent = 'No events';
+        return;
+      }
+
+      timelineSlider.disabled = false;
+      const minTime = timelineEvents[0].timestamp;
+      const maxTime = Date.now();
+      const range = maxTime - minTime;
+
+      timelineSlider.min = minTime;
+      timelineSlider.max = maxTime;
+      timelineSlider.value = maxTime;
+      currentTimestamp = maxTime;
+
+      // Render dots
+      if (range > 0) {
+        timelineDots.innerHTML = timelineEvents.map(event => {
+          const percent = ((event.timestamp - minTime) / range) * 100;
+          return `<div class="timeline-dot ${event.type}" style="left: ${percent}%"></div>`;
+        }).join('');
+      } else {
+        timelineDots.innerHTML = '';
+      }
+
+      updateTimeDisplay();
+    }
+
+    // Timeline slider change
+    timelineSlider.addEventListener('input', async (e) => {
+      currentTimestamp = parseInt(e.target.value);
+      updateTimeDisplay();
+      await loadFacts();
+    });
+
+    // Show deleted checkbox
+    showDeletedCheckbox.addEventListener('change', async (e) => {
+      showDeleted = e.target.checked;
+      await loadFacts();
+    });
+
+    function updateTimeDisplay() {
+      const date = new Date(currentTimestamp);
+      const isNow = Date.now() - currentTimestamp < 1000;
+      timelineTime.textContent = isNow ? 'Now' : date.toLocaleString();
+    }
+
+    // Load facts for current layer and timestamp
+    async function loadFacts() {
+      if (!selectedLayer || selectedLayer.startsWith('L4')) return;
+
+      let facts;
+      const isAtNow = Date.now() - currentTimestamp < 1000;
+
+      if (isAtNow) {
+        facts = await window.inspector.getLayerFacts(selectedLayer, showDeleted);
+      } else {
+        facts = await window.inspector.getLayerFactsAtTime(selectedLayer, currentTimestamp);
+      }
+
+      if (facts.length === 0) {
+        content.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-icon">&#128450;</div>
+            <div>No facts found in this layer</div>
+          </div>
+        `;
+        footerFactCount.textContent = '0';
+        footerAvgConfidence.textContent = '-';
+        return;
+      }
+
+      // Sort by createdAt descending
+      facts.sort((a, b) => b.createdAt - a.createdAt);
+
+      // Find the time window between adjacent timeline dots
+      // Highlight all facts created in that window
+      let windowStart = 0;
+      let windowEnd = Infinity;
+
+      if (!isAtNow && timelineEvents.length > 0) {
+        // Timeline events are sorted by timestamp ascending
+        // Find the dot just before and just after the current slider position
+
+        // Find the largest timestamp <= currentTimestamp (left boundary)
+        for (const event of timelineEvents) {
+          if (event.timestamp <= currentTimestamp) {
+            windowStart = event.timestamp;
+          } else {
+            break;
+          }
+        }
+
+        // Find the smallest timestamp > currentTimestamp (right boundary)
+        for (const event of timelineEvents) {
+          if (event.timestamp > currentTimestamp) {
+            windowEnd = event.timestamp;
+            break;
+          }
+        }
+      }
+
+      content.innerHTML = `
+        <table class="facts-table">
+          <thead>
+            <tr>
+              <th>Content</th>
+              <th>Confidence</th>
+              <th>Created</th>
+              <th>Last Accessed</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${facts.map(fact => {
+              // Highlight facts within the current time window (between two adjacent dots)
+              const inWindow = windowStart > 0 && fact.createdAt >= windowStart && fact.createdAt < windowEnd;
+              const classes = [
+                fact.deletedAt ? 'deleted' : '',
+                inWindow ? 'latest-checkpoint' : ''
+              ].filter(Boolean).join(' ');
+              return `
+              <tr class="${classes}">
+                <td class="fact-content">
+                  ${escapeHtml(fact.content)}
+                  ${inWindow ? '<span class="latest-badge">IN WINDOW</span>' : ''}
+                  ${fact.deletedAt ? '<span class="deleted-badge">DELETED</span>' : ''}
+                </td>
+                <td>
+                  <span class="fact-confidence ${getConfidenceClass(fact.confidence)}">
+                    ${(fact.confidence * 100).toFixed(0)}%
+                  </span>
+                </td>
+                <td class="fact-meta">${formatDate(fact.createdAt)}</td>
+                <td class="fact-meta">${formatDate(fact.lastAccessed)}</td>
+              </tr>
+            `}).join('')}
+          </tbody>
+        </table>
+      `;
+
+      // Update footer stats
+      const activeFacts = facts.filter(f => !f.deletedAt);
+      footerFactCount.textContent = showDeleted ? `${facts.length} (${activeFacts.length} active)` : facts.length.toString();
+      const avgConf = activeFacts.length > 0
+        ? activeFacts.reduce((sum, f) => sum + f.confidence, 0) / activeFacts.length
+        : 0;
+      footerAvgConfidence.textContent = `${(avgConf * 100).toFixed(0)}%`;
+    }
+
+    // Load transcript for L4 layers
+    async function loadTranscript() {
+      const sessionId = selectedLayer.replace('L4_', '');
+      const transcript = await window.inspector.getTranscript(sessionId);
+
+      if (transcript.length === 0) {
+        content.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-icon">&#128172;</div>
+            <div>No transcript entries found</div>
+          </div>
+        `;
+        footerFactCount.textContent = '0 turns';
+        footerAvgConfidence.textContent = '-';
+        return;
+      }
+
+      content.innerHTML = `
+        <div class="transcript-view">
+          ${transcript.map((turn, i) => `
+            <div class="transcript-turn">
+              <div class="transcript-user">
+                <div class="transcript-label">User</div>
+                <div class="transcript-text">${escapeHtml(turn.user?.utterance || '')}</div>
+              </div>
+              <div class="transcript-assistant">
+                <div class="transcript-label">Assistant</div>
+                <div class="transcript-text">${escapeHtml(turn.assistant?.response || '')}</div>
+                ${turn.assistant?.action ? `
+                  <div class="transcript-action">
+                    Action: ${escapeHtml(turn.assistant.action.type || '')}
+                    ${turn.assistant.action.params ? ` | Params: ${escapeHtml(JSON.stringify(turn.assistant.action.params))}` : ''}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      footerFactCount.textContent = `${transcript.length} turns`;
+      footerAvgConfidence.textContent = '-';
+    }
+
+    // Helpers
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function formatDate(timestamp) {
+      if (!timestamp) return '-';
+      return new Date(timestamp).toLocaleString();
+    }
+
+    function getConfidenceClass(confidence) {
+      if (confidence >= 0.7) return 'high';
+      if (confidence >= 0.4) return 'medium';
+      return 'low';
+    }
+
+    // Refresh data (called when files change)
+    async function refresh() {
+      console.log('[Inspector] Refreshing data...');
+      const previouslySelected = selectedLayer;
+      layers = await window.inspector.getLayers();
+      renderLayers();
+
+      // Re-select the previously selected layer if it still exists
+      if (previouslySelected && layers.find(l => l.id === previouslySelected)) {
+        await selectLayer(previouslySelected);
+      } else if (layers.length > 0) {
+        // Select first available layer
+        const defaultLayer = layers.find(l => l.id.startsWith('L0')) ||
+                            layers.find(l => l.id.startsWith('L2')) ||
+                            layers.find(l => l.id.startsWith('L3')) ||
+                            layers[0];
+        if (defaultLayer) {
+          await selectLayer(defaultLayer.id);
+        }
+      }
+    }
+
+    // Listen for data changes from file watcher
+    window.inspector.onDataChanged(() => {
+      console.log('[Inspector] Data change notification received');
+      refresh();
+    });
+
+    // Start
+    init();
+  </script>
+</body>
+</html>
